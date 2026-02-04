@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Fruit Rush: Infinite Edition</title>
+    <style>
+        :root {
+            --font-main: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            --glass: rgba(255, 255, 255, 0.25);
+            --glass-border: rgba(255, 255, 255, 0.4);
+            --shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: var(--font-main);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: background 1.5s ease-in-out; /* Transisi warna halus */
+            background-size: 200% 200%;
+            animation: gradientMove 10s ease infinite;
+        }
+
+        /* --- TEMA LEVEL BERDASARKAN SKOR --- */
+        body.lvl-0 { background: linear-gradient(135deg, #89f7fe 0%, #66a6ff 100%); } /* Langit Pagi */
+        body.lvl-1 { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); } /* Langit Siang */
+        body.lvl-2 { background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); } /* Senja */
+        body.lvl-3 { background: linear-gradient(135deg, #434343 0%, #000000 100%); } /* Malam */
+        body.lvl-4 { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); } /* Neon Pink */
+        body.lvl-5 { background: linear-gradient(135deg, #00c6ff 0%, #0072ff 100%); } /* Cyber Blue */
+
+        @keyframes gradientMove {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* CONTAINER GAME */
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 600px; /* Batas lebar agar nyaman di PC */
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(8px);
+            border-left: 1px solid var(--glass-border);
+            border-right: 1px solid var(--glass-border);
+            overflow: hidden;
+            box-shadow: var(--shadow);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI overlay (HUD) */
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: none;
+            z-index: 10;
+            color: white;
+            text-shadow: 1px 1px 4px rgba(0,0,0,0.6);
+        }
+
+        .score-box {
+            text-align: left;
+        }
+        .score-title { font-size: 0.8rem; opacity: 0.8; letter-spacing: 1px; }
+        .score-val { font-size: 2.5rem; font-weight: 800; line-height: 1; }
+        
+        .level-badge {
+            margin-top: 5px;
+            background: rgba(0,0,0,0.3);
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.85rem;
+            display: inline-block;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .lives-box {
+            font-size: 1.8rem;
+            letter-spacing: 2px;
+        }
+
+        /* ANIMASI UI */
+        .level-up-toast {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%) scale(0);
+            font-size: 3.5rem;
+            font-weight: 900;
+            color: #fff;
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.8);
+            pointer-events: none;
+            z-index: 15;
+            opacity: 0;
+        }
+        .level-up-toast.active {
+            animation: levelUpAnim 2s forwards;
+        }
+
+        @keyframes levelUpAnim {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+            20% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
+            80% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -100%) scale(1.5); opacity: 0; }
+        }
+
+        .shake-screen {
+            animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        /* LAYAR MENU (START & OVER) */
+        .modal {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            color: white;
+            text-align: center;
+            transition: opacity 0.3s;
+        }
+        .modal.hidden { opacity: 0; pointer-events: none; }
+
+        .modal-icon { font-size: 5rem; margin-bottom: 1rem; animation: float 3s ease-in-out infinite; }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+
+        h1 { font-size: 2.5rem; margin: 0 0 10px 0; background: linear-gradient(to right, #fff, #a5b4fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        p { color: #cbd5e1; margin-bottom: 2rem; font-size: 1.1rem; line-height: 1.5; padding: 0 20px; }
+
+        .btn {
+            background: linear-gradient(90deg, #4f46e5, #ec4899);
+            border: none;
+            padding: 16px 48px;
+            color: white;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 99px;
+            cursor: pointer;
+            box-shadow: 0 10px 25px -5px rgba(236, 72, 153, 0.5);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .btn:hover { transform: translateY(-3px); box-shadow: 0 15px 30px -5px rgba(236, 72, 153, 0.6); }
+        .btn:active { transform: scale(0.95); }
+
+    </style>
+</head>
+<body class="lvl-0">
+
+    <div id="game-wrapper">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- HUD -->
+        <div class="hud">
+            <div class="score-box">
+                <div class="score-title">SKOR</div>
+                <div class="score-val" id="scoreDisplay">0</div>
+                <div class="level-badge" id="levelDisplay">Level 1</div>
+            </div>
+            <div class="lives-box" id="livesDisplay">❤️❤️❤️</div>
+        </div>
+
+        <!-- Efek Level Up -->
+        <div id="levelToast" class="level-up-toast">LEVEL UP!</div>
+
+        <!-- Layar Mulai -->
+        <div id="startScreen" class="modal">
+            <div class="modal-icon">🧺</div>
+            <h1>FRUIT RUSH</h1>
+            <p>Geser keranjang untuk menangkap buah.<br>Jangan biarkan buah jatuh!<br>Hindari Bom.</p>
+            <button class="btn" onclick="startGame()">MAIN SEKARANG</button>
+        </div>
+
+        <!-- Layar Game Over -->
+        <div id="gameOverScreen" class="modal hidden">
+            <div class="modal-icon">💀</div>
+            <h1>GAME OVER</h1>
+            <p>Skor Akhir: <strong id="finalScore" style="color:#fff; font-size:1.4em;">0</strong><br>
+            High Score: <span id="highScore" style="color:#fbbf24;">0</span></p>
+            <button class="btn" onclick="startGame()">COBA LAGI</button>
+        </div>
+    </div>
+
+    <script>
+        // --- KONFIGURASI DAN VARIABEL ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('game-wrapper');
+        const body = document.body;
+
+        // UI Elements
+        const scoreEl = document.getElementById('scoreDisplay');
+        const livesEl = document.getElementById('livesDisplay');
+        const levelEl = document.getElementById('levelDisplay');
+        const levelToast = document.getElementById('levelToast');
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScoreEl = document.getElementById('finalScore');
+        const highScoreEl = document.getElementById('highScore');
+
+        // State Game
+        let gameActive = false;
+        let score = 0;
+        let lives = 3;
+        let level = 0;
+        let frames = 0;
+        let spawnRate = 60; // Frame rate munculnya buah
+        let gameSpeed = 3;  // Kecepatan jatuh
+        let storedHighScore = localStorage.getItem('fruitRush_HS') || 0;
+
+        // Entitas
+        let items = [];
+        let particles = [];
+        let texts = [];
+
+        // Aset
+        const fruits = ['🍎', '🍌', '🍇', '🍊', '🍓', '🍑', '🍐', '🍉', '🥝'];
+        const bomb = '💣';
+        const playerEmoji = '🧺';
+
+        // Objek Pemain
+        const player = {
+            x: 0,
+            y: 0,
+            width: 90,
+            height: 60, // area hitbox
+            drawY: 0
+        };
+
+        // --- SISTEM RESPONSIF ---
+        function resize() {
+            canvas.width = wrapper.clientWidth;
+            canvas.height = wrapper.clientHeight;
+            player.drawY = canvas.height - 100;
+            player.y = player.drawY + 20; // Hitbox sedikit di bawah visual
+            player.x = (canvas.width / 2) - (player.width / 2);
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // --- INPUT KONTROL ---
+        function movePlayer(clientX) {
+            if (!gameActive) return;
+            const rect = canvas.getBoundingClientRect();
+            let x = clientX - rect.left - (player.width / 2);
+            
+            // Clamp (batas pinggir layar)
+            if (x < -20) x = -20;
+            if (x > canvas.width - player.width + 20) x = canvas.width - player.width + 20;
+            
+            player.x = x;
+        }
+
+        // Mouse & Touch
+        canvas.addEventListener('mousemove', e => movePlayer(e.clientX));
+        canvas.addEventListener('touchmove', e => {
+            e.preventDefault(); // Cegah scroll
+            movePlayer(e.touches[0].clientX);
+        }, { passive: false });
+
+
+        // --- KELAS ENTITAS ---
+        class Item {
+            constructor() {
+                this.size = 45;
+                this.x = Math.random() * (canvas.width - this.size);
+                this.y = -60;
+                this.isBomb = Math.random() < 0.15; // 15% peluang bom
+                this.char = this.isBomb ? bomb : fruits[Math.floor(Math.random() * fruits.length)];
+                
+                // Kecepatan meningkat berdasarkan Level
+                const speedMult = 1 + (level * 0.15);
+                this.speed = (gameSpeed + Math.random() * 2) * speedMult;
+                
+                this.rot = (Math.random() - 0.5) * 0.1;
+                this.angle = 0;
+            }
+            update() {
+                this.y += this.speed;
+                this.angle += this.rot;
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x + this.size/2, this.y + this.size/2);
+                ctx.rotate(this.angle);
+                ctx.font = `${this.size}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                // Bayangan agar terlihat melayang
+                ctx.shadowColor = "rgba(0,0,0,0.2)";
+                ctx.shadowBlur = 10;
+                ctx.shadowOffsetY = 10;
+                ctx.fillText(this.char, 0, 0);
+                ctx.restore();
+            }
+        }
+
+        class FloatingText {
+            constructor(txt, x, y, color) {
+                this.txt = txt;
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.life = 1.0;
+                this.vy = 2;
+            }
+            update() {
+                this.y -= this.vy;
+                this.life -= 0.02;
+            }
+            draw() {
+                if (this.life <= 0) return;
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.font = "bold 24px sans-serif";
+                ctx.strokeStyle = "black";
+                ctx.lineWidth = 2;
+                ctx.strokeText(this.txt, this.x, this.y);
+                ctx.fillText(this.txt, this.x, this.y);
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x; this.y = y;
+                this.vx = (Math.random() - 0.5) * 12;
+                this.vy = (Math.random() - 0.5) * 12;
+                this.life = 1;
+                this.color = color;
+                this.size = Math.random() * 8 + 4;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= 0.04;
+                this.size *= 0.9;
+            }
+            draw() {
+                ctx.globalAlpha = Math.max(0, this.life);
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI*2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        // --- LOGIKA GAME ---
+
+        function updateLevel() {
+            // Level naik setiap 100 poin
+            const newLevel = Math.floor(score / 100);
+            
+            if (newLevel > level) {
+                level = newLevel;
+                levelEl.textContent = `Level ${level + 1}`;
+                
+                // Ubah Tema Background (Cycle 0-5)
+                const themeIndex = level % 6;
+                body.className = `lvl-${themeIndex}`;
+
+                // Efek Toast "Level Up"
+                levelToast.classList.remove('active');
+                void levelToast.offsetWidth; // trigger reflow
+                levelToast.classList.add('active');
+
+                // Tingkatkan kesulitan
+                spawnRate = Math.max(20, 60 - (level * 4)); // Spawn makin cepat
+            }
+        }
+
+        function spawnManager() {
+            if (frames % spawnRate === 0) {
+                items.push(new Item());
+            }
+        }
+
+        function createExplosion(x, y, color) {
+            for(let i=0; i<12; i++) particles.push(new Particle(x, y, color));
+        }
+
+        function updateLivesUI() {
+            let heartStr = "";
+            for(let i=0; i<3; i++) {
+                heartStr += i < lives ? "❤️" : "🖤";
+            }
+            livesEl.textContent = heartStr;
+        }
+
+        function gameOver() {
+            gameActive = false;
+            // Update High Score
+            if (score > storedHighScore) {
+                storedHighScore = score;
+                localStorage.setItem('fruitRush_HS', storedHighScore);
+            }
+            
+            finalScoreEl.innerText = score;
+            highScoreEl.innerText = storedHighScore;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        function startGame() {
+            score = 0;
+            lives = 3;
+            level = 0;
+            frames = 0;
+            spawnRate = 60;
+            items = [];
+            particles = [];
+            texts = [];
+            
+            // Reset UI
+            scoreEl.innerText = "0";
+            levelEl.innerText = "Level 1";
+            body.className = "lvl-0"; // Reset ke Pagi
+            updateLivesUI();
+            
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            
+            gameActive = true;
+            resize(); // Pastikan ukuran benar
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- GAME LOOP UTAMA ---
+        function gameLoop() {
+            if (!gameActive) return;
+
+            // Bersihkan Canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Gambar Pemain
+            ctx.font = "90px Arial";
+            ctx.textAlign = "center";
+            ctx.fillText(playerEmoji, player.x + player.width/2, player.drawY + 70);
+
+            spawnManager();
+
+            // Loop Items
+            for (let i = items.length - 1; i >= 0; i--) {
+                let item = items[i];
+                item.update();
+                item.draw();
+
+                // 1. Deteksi Tabrakan (Catch)
+                // Hitbox sederhana
+                let pCenterX = player.x + player.width/2;
+                let pCenterY = player.drawY + 40;
+                let dx = (item.x + item.size/2) - pCenterX;
+                let dy = (item.y + item.size/2) - pCenterY;
+                let dist = Math.sqrt(dx*dx + dy*dy);
+
+                if (dist < 60) { // Radius tangkap
+                    items.splice(i, 1);
+                    
+                    if (item.isBomb) {
+                        // KENA BOM
+                        lives--;
+                        wrapper.classList.add('shake-screen');
+                        setTimeout(() => wrapper.classList.remove('shake-screen'), 500);
+                        createExplosion(item.x, item.y, '#555'); // Abu-abu
+                        texts.push(new FloatingText("-1 ❤️", player.x + 40, player.drawY, "#ff4757"));
+                    } else {
+                        // KENA BUAH
+                        score += 10;
+                        createExplosion(item.x, item.y, '#FFD700'); // Emas
+                        texts.push(new FloatingText("+10", item.x, item.y, "#fff"));
+                    }
+                }
+                // 2. Deteksi Meleset (Miss)
+                else if (item.y > canvas.height) {
+                    items.splice(i, 1);
+                    
+                    if (!item.isBomb) { 
+                        // Jika BUAH jatuh = Kurangi Nyawa
+                        lives--;
+                        updateLivesUI();
+                        texts.push(new FloatingText("Meleset!", item.x, canvas.height - 100, "#ff6b6b"));
+                    }
+                    // Jika BOM jatuh = Aman, tidak terjadi apa-apa
+                }
+            }
+
+            // Update UI & Cek Mati
+            scoreEl.textContent = score;
+            updateLivesUI();
+            updateLevel();
+
+            if (lives <= 0) {
+                gameOver();
+                return; // Stop loop
+            }
+
+            // Render Efek Partikel & Teks
+            particles.forEach((p, idx) => {
+                p.update();
+                p.draw();
+                if(p.life <= 0) particles.splice(idx, 1);
+            });
+
+            texts.forEach((t, idx) => {
+                t.update();
+                t.draw();
+                if(t.life <= 0) texts.splice(idx, 1);
+            });
+
+            frames++;
+            requestAnimationFrame(gameLoop);
+        }
+
+    </script>
+</body>
+</html>
